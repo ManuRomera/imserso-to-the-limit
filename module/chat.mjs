@@ -7,6 +7,7 @@
  * (p. ej. la defensa activa del objetivo), el nuevo estado viaja por socket al GM.
  */
 import { ID, RUTA } from "./config.mjs";
+import { estadoPermitido } from "./permisos.mjs";
 import { aplicarModo, alRenderizarMensaje, renderTemplate } from "./compat.mjs";
 
 const VISTAS = {};
@@ -56,14 +57,33 @@ export async function guardar(mensaje, estado) {
   await mensaje.update({ content, [`flags.${ID}.estado`]: estado });
 }
 
-/** El GM recibe lo que un jugador no puede escribir. */
+/** ¿Es `usuario` dueño del actor (o del actor de la ficha) con ese uuid? */
+function esDueno(uuid, usuario) {
+  const doc = typeof uuid === "string" && uuid ? fromUuidSync(uuid) : null;
+  return Boolean((doc?.actor ?? doc)?.testUserPermission?.(usuario, "OWNER"));
+}
+
+/** Estado que se guarda cuando lo pide otro usuario: el GM, lo que mande; un jugador, lo que le corresponda (null si nada). */
+function estadoDe(mensaje, nuevo, usuario) {
+  if (usuario.isGM) return nuevo;
+  return estadoPermitido({
+    tipo: mensaje.getFlag(ID, "tipo"), actual: mensaje.getFlag(ID, "estado"), nuevo,
+    esDueno: uuid => esDueno(uuid, usuario),
+    esAtacante: Boolean(game.actors.get(mensaje.speaker?.actor)?.testUserPermission(usuario, "OWNER"))
+  });
+}
+
+/** El GM recibe lo que un jugador no puede escribir. `remitente` lo pone el servidor: no se puede falsificar. */
 export function escucharSocket() {
-  game.socket.on(SOCKET, async datos => {
-    if (datos.op !== "estado") return;
+  game.socket.on(SOCKET, async (datos, remitente) => {
+    if (datos?.op !== "estado") return;
     const gm = game.users.activeGM;
     if (gm?.id !== game.user.id) return;
+    const usuario = game.users.get(remitente);
     const mensaje = game.messages.get(datos.id);
-    if (mensaje) await guardar(mensaje, datos.estado);
+    if (!usuario || !mensaje?.getFlag(ID, "tipo")) return;
+    const estado = estadoDe(mensaje, datos.estado, usuario);
+    if (estado) await guardar(mensaje, estado);
   });
 }
 

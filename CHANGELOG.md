@@ -1,5 +1,9 @@
 # Cambios
 
+## 2.1.2
+
+- **Los permisos de la mesa ya no se pueden saltar.** Un jugador solo puede cambiar a través del Sr. Ministro las tarjetas de chat de su propio jubilado: ya no puede anular el daño de otros ni redirigirlo.
+
 ## 2.1.1
 
 - Añadido el botón «Créditos» en los ajustes del paquete (Manu Romera · Digital RPG Design). No cambia el juego.
